@@ -2,7 +2,7 @@ use core::{
     borrow::{Borrow, BorrowMut},
     cmp::Ordering,
     convert::Infallible,
-    fmt,
+    fmt::{self, Display, Write},
     hash::{Hash, Hasher},
     iter::{FromIterator, FusedIterator},
     ops, ptr, slice,
@@ -961,6 +961,43 @@ impl<A: Array<Item = u8>> fmt::Display for FromUtf8Error<A> {
     }
 }
 
+/// A trait for converting a value to a [`SmallString`].
+///
+/// This trait is automatically implemented for any type which implements the
+/// [`Display`] trait.
+pub trait ToSmallString {
+    /// Converts this type to a [`SmallString`], analogous to `.to_string()` for
+    /// converting to a [`String`].
+    ///
+    /// # Examples
+    ///
+    /// ```
+    /// # use smallstr::{SmallString, ToSmallString};
+    /// // Works with any type that implements `Display`.
+    /// let s = 123.to_small_string::<8>();
+    ///
+    /// // Works for arbitrary formatting with `format_args!`.
+    /// let s: SmallString<[u8; 32]> = format_args!("Hello, {}!", "world").to_small_string();
+    /// ```
+    fn to_small_string<const N: usize>(&self) -> SmallString<[u8; N]>
+    where
+        [u8; N]: Array<Item = u8>;
+}
+
+impl<T> ToSmallString for T
+where
+    T: Display,
+{
+    fn to_small_string<const N: usize>(&self) -> SmallString<[u8; N]>
+    where
+        [u8; N]: Array<Item = u8>,
+    {
+        let mut s = SmallString::new();
+        write!(&mut s, "{self}").unwrap();
+        s
+    }
+}
+
 #[cfg(test)]
 mod test {
     use alloc::{
@@ -968,6 +1005,8 @@ mod test {
         str::FromStr,
         string::{String, ToString},
     };
+
+    use crate::ToSmallString;
 
     use super::SmallString;
 
@@ -1230,6 +1269,15 @@ mod test {
         let s: SmallString<[u8; 8]> = FromStr::from_str("foo").unwrap();
 
         assert_eq!(s, "foo");
+    }
+
+    #[test]
+    fn test_to_small_string() {
+        assert_eq!(123.to_small_string::<8>(), "123");
+        assert_eq!(
+            format_args!("Hello, {}!", "world").to_small_string::<16>(),
+            "Hello, world!"
+        );
     }
 
     #[cfg(feature = "serde")]
